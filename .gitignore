@@ -1,0 +1,6 @@
+node_modules/
+
+# Widget end-to-end test output
+tests/widget/ui-test/
+tests/widget/shot-*.png
+tests/widget/harness.log

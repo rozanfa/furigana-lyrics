@@ -1,0 +1,15 @@
+{
+  "name": "furigana-lyrics",
+  "version": "2.3.0",
+  "private": true,
+  "description": "Furigana, translation and a learning mode for Spotify's lyrics (Spicetify extension), plus a KDE Plasma panel widget.",
+  "scripts": {
+    "test": "node tests/core.test.js && node tests/learn.test.js && SKIP_LIVE=1 node tests/dom.test.js",
+    "test:live": "node tests/dom.test.js",
+    "test:widget": "sh tests/widget/run.sh"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0",
+    "kuromoji": "^0.1.2"
+  }
+}

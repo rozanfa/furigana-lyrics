@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Id": "local.furiganalyrics",
+        "Name": "Furigana Lyrics",
+        "Description": "The lyric line playing in Spotify, with furigana and translation. Needs the furiganaLyrics Spicetify extension.",
+        "Icon": "view-media-lyrics",
+        "Category": "Multimedia",
+        "Version": "1.1"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

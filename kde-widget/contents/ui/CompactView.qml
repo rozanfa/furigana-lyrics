@@ -18,7 +18,9 @@ Item {
     property color textColor: Kirigami.Theme.textColor
     property font lyricFont: Kirigami.Theme.defaultFont
 
-    signal activated()
+    property bool expanded: false
+
+    signal toggled(bool open)
 
     // Between sung lines (intro, instrumental break) the next line is shown, dimmed.
     readonly property var current: lyrics ? lyrics.current || lyrics.next : null
@@ -101,7 +103,11 @@ Item {
     }
 
     MouseArea {
+        // The popup closes as soon as a press takes focus from it, so a click toggles the state from
+        // before the press; otherwise clicking the widget would reopen a popup that's open.
+        property bool wasExpanded: false
         anchors.fill: parent
-        onClicked: compact.activated()
+        onPressed: wasExpanded = compact.expanded
+        onClicked: compact.toggled(!wasExpanded)
     }
 }

@@ -79,10 +79,25 @@ Window {
         Panel { label: "32 px panel"; panelHeight: 32 }
         Panel { label: "custom font: Noto Serif CJK JP 12 pt, bold, furigana off, translation hidden"; view.furigana: false; view.translationPosition: 2
                 view.lyricFont: Qt.font({ family: "Noto Serif CJK JP", pointSize: 12, bold: true }) }
-        Text { text: "popup / desktop"; color: "#8a8f94"; font.pixelSize: 11 }
-        Rectangle {
-            width: 480; height: 290; color: "#2a2e32"; radius: 6
-            FullView { anchors.fill: parent; anchors.margins: 14; lyrics: win.lyrics; status: "Waiting for Spotify…"; textColor: win.fg }
+        Row {
+            spacing: 16
+            Column {
+                spacing: 2
+                Text { text: "popup / desktop"; color: "#8a8f94"; font.pixelSize: 11 }
+                Rectangle {
+                    width: 430; height: 290; color: "#2a2e32"; radius: 6
+                    FullView { anchors.fill: parent; anchors.margins: 14; lyrics: win.lyrics; status: "Waiting for Spotify…"; textColor: win.fg }
+                }
+            }
+            Column {
+                spacing: 2
+                Text { text: "popup, furigana off, translation hidden"; color: "#8a8f94"; font.pixelSize: 11 }
+                Rectangle {
+                    width: 430; height: 290; color: "#2a2e32"; radius: 6
+                    FullView { anchors.fill: parent; anchors.margins: 14; lyrics: win.lyrics; status: "Waiting for Spotify…"; textColor: win.fg
+                               furigana: false; showTranslation: false }
+                }
+            }
         }
     }
 }

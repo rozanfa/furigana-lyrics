@@ -49,7 +49,8 @@ PlasmoidItem {
         fitToText: Plasmoid.configuration.fitToText
         lyricFont: root.lyricFont
         vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
-        onActivated: root.expanded = !root.expanded
+        expanded: root.expanded
+        onToggled: (open) => root.expanded = open
     }
 
     fullRepresentation: FullView {

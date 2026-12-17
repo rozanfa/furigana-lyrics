@@ -37,13 +37,16 @@ ColumnLayout {
         visible: !!line
         spacing: 2
         LyricLine {
+            // Wraps at the popup's width. Not at its own or the block's: those come from the line's
+            // width, so with no translation to stretch the block, a line would stay one character wide.
+            Layout.fillWidth: true
             segments: parent.line ? parent.line.segments : []
             furigana: full.furigana
             textFont: full.lyricFont
             size: parent.size
             bold: parent.bold
             color: full.textColor
-            wrapWidth: Math.max(1, parent.width)
+            wrapWidth: Math.max(1, full.width)
         }
         Text {
             Layout.fillWidth: true

@@ -1,6 +1,6 @@
 // NAME: Furigana Lyrics
 // DESCRIPTION: Furigana, translations (Google, or OpenAI with your API key) and a word-by-word learning mode for Spotify's own lyrics view, plus the line being sung for a KDE Plasma panel widget.
-// VERSION: 2.3.0
+// VERSION: 2.4.0
 
 (function furiganaLyrics() {
 	"use strict";
@@ -110,7 +110,8 @@
 
 	const lemmaOf = (token) => (token.basic_form && token.basic_form !== "*" ? token.basic_form : token.surface_form);
 	const isTeOrBa = (token) => token.pos === "助詞" && token.pos_detail_1 === "接続助詞" && ["て", "で", "ば"].includes(token.surface_form);
-	const isEnding = (token) => token.pos === "助動詞" || (token.pos === "動詞" && token.pos_detail_1 === "非自立") || isTeOrBa(token);
+	// 助動詞, helper verbs (いる in 呼んでいる), and suffix verbs: passive and causative (閉じ込め+られ+た, 行か+せる).
+	const isEnding = (token) => token.pos === "助動詞" || (token.pos === "動詞" && (token.pos_detail_1 === "非自立" || token.pos_detail_1 === "接尾")) || isTeOrBa(token);
 
 	/**
 	 * One token on its own: { label, lemma, form, note, meaningKey, properNoun }, or null for punctuation,
@@ -1084,14 +1085,21 @@
 	}
 
 	// --- KDE Plasma panel widget ---
-	// The "Furigana Lyrics" widget listens on this computer only. It gets the line being sung, worked out
-	// from the line timing and the playback position, so it follows the song with Spotify's lyrics view closed.
+	// The "Furigana Lyrics" widget listens on this computer only. It gets the song's lines once, then where
+	// the song is, worked out from the line timing and the playback position, so it follows the song with
+	// Spotify's lyrics view closed. The widget may ask for everything again, say whether its popup wants
+	// word breakdowns, and ask to jump to a line of the song it shows; nothing else.
 
 	const WIDGET_URL = "ws://127.0.0.1:41847";
 	let widgetSocket = null;
 	let widgetDelay = 2000;
 	let widgetTimer = 0;
-	let widgetSent = "";
+	let widgetSent = ""; // the last "now" message
+	let widgetSongSent = ""; // what the last "song" message was made from
+	let widgetBreakdown = false; // the widget's popup is open and shows word breakdowns
+	let songTiming = null; // the timing the song id below was given for
+	let songSerial = 0;
+	let songMeaningKeys = { id: "", keys: [] };
 
 	function setUpWidget() {
 		setInterval(feedWidget, 100);
@@ -1112,16 +1120,24 @@
 		widgetSocket = socket;
 		socket.onopen = () => {
 			widgetDelay = 2000;
-			widgetSent = "";
-			feedWidget();
+			widgetBreakdown = false; // until the widget says otherwise
+			resendWidget();
 		};
 		socket.onmessage = (event) => {
+			if (widgetSocket !== socket) return;
+			let data;
 			try {
-				if (JSON.parse(event.data)?.type === "resend") {
-					widgetSent = "";
-					feedWidget();
-				}
-			} catch {}
+				data = JSON.parse(event.data);
+			} catch {
+				return;
+			}
+			if (data?.app !== "furigana-lyrics" || data.v !== 1) return;
+			if (data.type === "resend") resendWidget();
+			else if (data.type === "view") {
+				widgetBreakdown = data.breakdown === true;
+				widgetSent = "";
+				feedWidget();
+			} else if (data.type === "seek") seekToLine(data.song, data.line);
 		};
 		socket.onclose = () => {
 			if (widgetSocket !== socket) return;
@@ -1146,54 +1162,126 @@
 		socket?.close();
 	}
 
-	/** Send the widget what it should show, when that changed. */
+	function resendWidget() {
+		widgetSent = "";
+		widgetSongSent = "";
+		feedWidget();
+	}
+
+	/** Send the widget what changed: the song's lines (rarely), and where the song is. */
 	function feedWidget() {
 		if (widgetSocket?.readyState !== WebSocket.OPEN) return;
-		const message = JSON.stringify(widgetState());
+		const song = widgetSong();
+		if (song.key !== widgetSongSent) {
+			widgetSongSent = song.key;
+			widgetSocket.send(JSON.stringify(songMessage(song)));
+		}
+		const message = JSON.stringify(nowMessage(song));
 		if (message === widgetSent) return;
 		widgetSent = message;
 		widgetSocket.send(message);
 	}
 
-	/** The track, and the sung lines before, at and after the playback position, each with readings and translation. */
-	function widgetState() {
+	/** An id for the lyrics the widget is given: new for each track, and when its lyrics are fetched anew. */
+	function songId(uri, timing) {
+		if (timing !== songTiming) {
+			songTiming = timing;
+			songSerial++;
+		}
+		return `${uri}#${songSerial}`;
+	}
+
+	/** The playing track and its lyrics, as the widget gets them. */
+	function widgetSong() {
 		const data = Spicetify.Player.data;
 		const item = data?.item;
-		const state = {
-			app: "furigana-lyrics",
-			v: 1,
-			type: "now",
-			playing: Boolean(item) && !data.isPaused,
-			track: item
-				? { title: item.name || item.metadata?.title || "", artist: item.artists?.map((artist) => artist.name).join(", ") || item.metadata?.artist_name || "" }
-				: null,
-			lines: { prev: null, current: null, next: null },
-		};
-		const timing = timingFor(currentTrack());
-		if (!timing) return state;
-		const texts = timing.map((line) => line.text.trim());
+		const uri = currentTrack();
+		const timing = timingFor(uri);
+		const texts = timing ? timing.map((line) => line.text.trim()) : [];
 		const japanese = texts.some((text) => KANA_RE.test(text));
-		if (japanese && settings.enabled && !tokenizer) loadTokenizer();
+		const breakdown = widgetBreakdown && settings.learning && japanese;
+		if (japanese && (settings.enabled || breakdown) && !tokenizer) loadTokenizer();
 		if (settings.translate) {
 			const missing = texts.filter((text) => LETTER_RE.test(text) && translations.get(cacheKey(text)) === undefined);
 			if (missing.length) requestMissing("translation", translations, missing, "auto"); // the whole song at once
 		}
+		const track = item
+			? { title: item.name || item.metadata?.title || "", artist: item.artists?.map((artist) => artist.name).join(", ") || item.metadata?.artist_name || "" }
+			: null;
+		const id = songId(uri, timing);
+		const furigana = japanese && settings.enabled && Boolean(tokenizer);
+		const translated = settings.translate ? texts.filter((text) => translations.get(cacheKey(text)) !== undefined).length : -1;
 		const sung = (i) => LETTER_RE.test(texts[i] ?? "");
 		const line = (i) =>
 			sung(i)
 				? {
 						text: texts[i],
-						segments: japanese && settings.enabled && tokenizer && KANJI_RE.test(texts[i]) ? toSegments(tokensFor(texts[i])) : [{ text: texts[i] }],
+						segments: furigana && KANJI_RE.test(texts[i]) ? toSegments(tokensFor(texts[i])) : [{ text: texts[i] }],
 						translation: (settings.translate && translations.get(cacheKey(texts[i]))) || "",
 					}
 				: null;
-		const k = timingIndex(timing, Spicetify.Player.getProgress());
+		return {
+			id, uri, timing, texts, track, sung, line,
+			breakdown: breakdown && Boolean(tokenizer),
+			playing: Boolean(item) && !data.isPaused,
+			key: JSON.stringify([id, track, furigana, settings.target, translated]),
+		};
+	}
+
+	/** All of the song's lines: null for breaks between sung lines. Sent when the track or its lyrics change. */
+	function songMessage(song) {
+		return { app: "furigana-lyrics", v: 1, type: "song", id: song.id, track: song.track, lines: song.texts.map((_, i) => song.line(i)) };
+	}
+
+	/** The track, where the song is (index into the song's lines), and the sung lines before, at and after it. */
+	function nowMessage(song) {
+		const state = {
+			app: "furigana-lyrics",
+			v: 1,
+			type: "now",
+			playing: song.playing,
+			track: song.track,
+			song: song.id,
+			index: -1,
+			lines: { prev: null, current: null, next: null },
+		};
+		if (!song.timing) return state;
+		const k = timingIndex(song.timing, Spicetify.Player.getProgress());
 		let prev = k - 1;
-		while (prev >= 0 && !sung(prev)) prev--;
+		while (prev >= 0 && !song.sung(prev)) prev--;
 		let next = k + 1;
-		while (next < texts.length && !sung(next)) next++;
-		state.lines = { prev: line(prev), current: line(k), next: line(next) }; // current is null between sung lines
+		while (next < song.texts.length && !song.sung(next)) next++;
+		state.index = k;
+		state.lines = { prev: song.line(prev), current: song.line(k), next: song.line(next) }; // current is null between sung lines
+		if (song.breakdown && state.lines.current) {
+			requestSongMeanings(song); // one request for the whole song, like its translations
+			state.lines.current.units = unitsFor(song.texts[k]).map((unit) => ({
+				segments: unit.segments,
+				meaning: unit.note ?? (unit.meaningKey ? displayMeaning(meanings.get(cacheKey(unit.meaningKey)), unit.properNoun) : ""),
+				details: unit.details,
+				grammar: unit.note !== null,
+			}));
+		}
 		return state;
+	}
+
+	function requestSongMeanings(song) {
+		if (songMeaningKeys.id !== song.id) {
+			const keys = song.texts.flatMap((text) => unitsFor(text)).map((unit) => unit.meaningKey);
+			songMeaningKeys = { id: song.id, keys: [...new Set(keys.filter(Boolean))] };
+		}
+		const missing = songMeaningKeys.keys.filter((key) => meanings.get(cacheKey(key)) === undefined);
+		if (missing.length) requestMissing("meaning", meanings, missing, "ja");
+	}
+
+	/** The widget asks to jump to a line (one clicked in its popup), of the song it was sent. */
+	function seekToLine(id, index) {
+		const uri = currentTrack();
+		const timing = timingFor(uri);
+		if (!timing || id !== songId(uri, timing) || !Number.isInteger(index) || index < 0 || index >= timing.length) return;
+		const start = timing[index].start;
+		if (!Number.isFinite(start) || start < 0) return;
+		Spicetify.Player.seek(start + 10); // ms; Spicetify reads values up to 1 as a fraction of the track
 	}
 
 	// --- kuromoji ---

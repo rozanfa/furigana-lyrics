@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-// One lyric line with readings over the kanji. Qt's rich text has no <ruby>, so each piece is laid out
-// here: a reading row over a text row. With wrapWidth set the line wraps (between words, or between
+// One lyric line with readings over the kanji, or after them in parentheses (漢字(かんじ)). Qt's rich text
+// has no <ruby>, so each piece is laid out here: a reading row over a text row. With wrapWidth set the line wraps (between words, or between
 // characters in Japanese and Chinese); without it, it stays on one row.
 Item {
     id: root
@@ -13,10 +13,14 @@ Item {
     property real size: 16
     property color color: "white"
     property bool bold: false // bold whatever textFont's weight
+    property bool outlined: false // a dark outline, for text straight on the wallpaper
+    property bool reserveRuby: false // keep the readings' row even with no readings (lines up word cards)
+    property bool inlineReadings: false // readings after the kanji, in parentheses, on the same row
     property real wrapWidth: 0
 
     readonly property var pieces: split(segments, furigana, wrapWidth > 0)
     readonly property bool hasRuby: pieces.some((piece) => piece.ruby !== "")
+    readonly property bool rubyRow: !inlineReadings && (hasRuby || reserveRuby)
     readonly property real oneRowWidth: {
         let width = 0;
         for (let i = 0; i < repeater.count; i++) {
@@ -62,8 +66,9 @@ Item {
                 readonly property real overhang: root.size * 0.25
                 readonly property bool freeLeft: index > 0 && !root.pieces[index - 1].ruby
                 readonly property bool freeRight: index < root.pieces.length - 1 && !root.pieces[index + 1].ruby
-                implicitWidth: Math.max(base.implicitWidth, reading.implicitWidth - (freeLeft ? overhang : 0) - (freeRight ? overhang : 0))
-                implicitHeight: (root.hasRuby ? reading.implicitHeight : 0) + base.implicitHeight
+                implicitWidth: root.inlineReadings ? base.implicitWidth + (paren.visible ? paren.implicitWidth : 0)
+                    : Math.max(base.implicitWidth, reading.implicitWidth - (freeLeft ? overhang : 0) - (freeRight ? overhang : 0))
+                implicitHeight: (root.rubyRow ? reading.implicitHeight : 0) + base.implicitHeight
                 width: implicitWidth
                 height: implicitHeight
 
@@ -76,25 +81,43 @@ Item {
                         if (!piece.freeRight) x = Math.min(x, piece.width - implicitWidth);
                         return x;
                     }
-                    visible: root.hasRuby
+                    visible: root.rubyRow && root.hasRuby
                     text: piece.modelData.ruby || " "
                     textFormat: Text.PlainText
                     color: root.color
+                    style: root.outlined ? Text.Outline : Text.Normal
+                    styleColor: Qt.rgba(0, 0, 0, 0.6)
                     opacity: 0.85
                     font.family: root.textFont.family
                     font.pixelSize: Math.max(7, root.size * 0.5)
                 }
                 Text {
                     id: base
-                    x: (piece.width - implicitWidth) / 2
-                    y: root.hasRuby ? reading.implicitHeight : 0
+                    x: root.inlineReadings ? 0 : (piece.width - implicitWidth) / 2
+                    y: root.rubyRow ? reading.implicitHeight : 0
                     text: piece.modelData.text
                     textFormat: Text.PlainText
                     color: root.color
+                    style: root.outlined ? Text.Outline : Text.Normal
+                    styleColor: Qt.rgba(0, 0, 0, 0.6)
                     font.family: root.textFont.family
                     font.italic: root.textFont.italic
                     font.weight: root.bold ? Font.Bold : root.textFont.weight
                     font.pixelSize: root.size
+                }
+                Text { // the reading in parentheses, smaller, on the text's baseline
+                    id: paren
+                    x: base.implicitWidth
+                    y: base.y + base.baselineOffset - baselineOffset
+                    visible: root.inlineReadings && piece.modelData.ruby !== ""
+                    text: "(" + piece.modelData.ruby + ")"
+                    textFormat: Text.PlainText
+                    color: root.color
+                    style: root.outlined ? Text.Outline : Text.Normal
+                    styleColor: Qt.rgba(0, 0, 0, 0.6)
+                    opacity: 0.8
+                    font.family: root.textFont.family
+                    font.pixelSize: Math.max(8, root.size * 0.85)
                 }
             }
         }

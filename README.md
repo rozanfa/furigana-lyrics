@@ -11,7 +11,7 @@ A [Spicetify](https://spicetify.app) extension that adds furigana (readings over
 - **Furigana** over the kanji in Japanese lyrics, in the full lyrics view and in the lyrics preview in the sidebar. Readings come from [kuromoji.js](https://github.com/takuyaa/kuromoji.js) and sit only over the kanji (食[た]べる, not over the whole word).
 - **Translation** under each line, into the language you choose. It uses OpenAI (`gpt-6-luna`) with your own API key, or Google's free translation endpoint when no key is set. Translations are cached on your computer, and a new song costs one request for its lines.
 - **Learning mode**: under the line being sung, each word with its reading, its dictionary form, what its ending does (te-form, past, -ing…) and its meaning. Hover any other line to see the same breakdown in a popup. Word meanings for a whole song come in one more request.
-- **KDE Plasma panel widget**: the line being sung, with furigana and translation, in your panel. Click it for the previous and next lines. It works with the lyrics view closed.
+- **KDE Plasma panel widget**: the line being sung, with furigana and translation, in your panel; it dims while Spotify is paused. Click it for the whole song, scrolling along, with the word breakdown under the line being sung; click a line to jump there. Right-click it to copy the line. On the desktop it shows the whole song, and with its background hidden the lyrics sit on the wallpaper like subtitles. It works with the lyrics view closed.
 - Works alongside Spicy Lyrics (it leaves Spicy Lyrics' page alone) and with Kamiloo13's [More Lyrics](https://github.com/Kamiloo13/spicetify-extensions), whose lyrics and timing offsets it picks up.
 
 ## Install the extension
@@ -30,7 +30,7 @@ To use OpenAI, choose **OpenAI API key…** in that menu and paste your key ther
 
 ## Install the KDE panel widget
 
-![The panel widget at several panel sizes, and its popup](docs/panel-preview.png)
+![The panel widget at several panel sizes; its popup with the whole song and the word breakdown; and the widget on the desktop with its background hidden](docs/panel-preview.png)
 
 Needs KDE Plasma 6 and the extension above, running in Spotify.
 
@@ -49,12 +49,18 @@ systemctl --user restart plasma-plasmashell
 
 The restart is needed because Plasma keeps running the old widget code until it restarts.
 
-Right-click the widget and choose **Configure** for its settings: furigana, the translation beside the line, below it or hidden, the width in the panel, and the font. By default it uses the panel's font, like the panel's other text.
+Right-click the widget and choose **Configure** for its settings: furigana, above the kanji or after them in parentheses (漢字(かんじ), panel only), the translation beside the line, below it or hidden, the width in the panel, the song's title for songs without synced lyrics, the word breakdown in the popup, and the font. By default it uses the panel's font, like the panel's other text.
+
+- **Popup**: the whole song, following the line being sung. Scroll it by hand and it waits a few seconds before following again. Click a line to make Spotify jump there.
+- **Word breakdown**: needs learning mode on in Spotify's menu. A song's word meanings come in one request, made the first time you open the popup during that song; with the popup closed, none are asked for.
+- **Copying**: right-click the widget for **Copy Line** or **Copy Line and Translation**.
+- **On the desktop**: add the widget to the desktop for the whole song in a box. In edit mode, the widget's **Hide Background** button puts the lyrics straight on the wallpaper, in white with a dark outline.
 
 ## Privacy
 
 - Lyrics are sent to OpenAI (with a key) or Google (without one) to be translated. Furigana is worked out on your computer.
-- The extension sends the current line to the widget over `ws://127.0.0.1:41847`, which only programs on this computer can reach. Any program on this computer could send the widget text, so the widget shows what it receives as plain text only.
+- The extension sends the song's lines and the current line to the widget over `ws://127.0.0.1:41847`, which only programs on this computer can reach. Any program on this computer could send the widget text, so the widget shows what it receives as plain text only.
+- The widget can ask the extension for only three things: to send everything again, whether to include word breakdowns, and to jump to a line of the song it was sent. A program on this computer holding that port could do the same, which is no more than any program here can already do through Spotify's media controls.
 
 ## Notes
 

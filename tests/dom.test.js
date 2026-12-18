@@ -89,13 +89,14 @@ function makeDom(body, { bodyClass = "", before, settings, store = {}, google = 
   before?.(w);
   if (settings) store["furigana-lyrics:settings"] = JSON.stringify(settings);
   const notes = [], menus = [], lyricsCalls = [], modal = { open: null };
-  const player = { uri: "spotify:track:abc123", progress: 0, paused: false, name: "虹の歌", artists: ["日高零奈"], lyrics };
+  const player = { uri: "spotify:track:abc123", progress: 0, paused: false, name: "虹の歌", artists: ["日高零奈"], lyrics, seeks: [] };
   const sockets = [], widgetState = { up: widget === "up" }, playerEvents = {};
   w.WebSocket = fakeSocketClass(sockets, widgetState);
   w.Spicetify = {
     Player: {
       get data() { return { item: { uri: player.uri, name: player.name, artists: player.artists.map((name) => ({ name })) }, isPaused: player.paused }; },
       getProgress: () => player.progress,
+      seek: (ms) => player.seeks.push(ms),
       addEventListener: (type, fn) => (playerEvents[type] ??= []).push(fn),
     },
     CosmosAsync: { get: async (url) => { lyricsCalls.push(url); if (player.lyrics === "fail") throw new Error("lyrics API down"); return typeof player.lyrics === "function" ? player.lyrics(url) : player.lyrics; } },
@@ -453,7 +454,9 @@ const SPOTIFY_134 = (lines, sidebar = "") => `
   section("KDE panel widget, with Spotify's lyrics view closed");
   const WSONG = synced([0, ""], [1000, "光よ踊れ踊れ虹の華"], [4000, "いつまでも"], [6000, "♪"], [8000, "君の名前を呼んでいた"]);
   const wd = makeDom(`<div class="main-view">no lyrics on screen</div>`, { widget: "up", lyrics: WSONG });
-  const last = () => wd.sent().at(-1);
+  const last = () => wd.sent().filter((x) => x.type === "now").at(-1);
+  const songs = () => wd.sent().filter((x) => x.type === "song");
+  const tellExtension = (message) => wd.sockets.at(-1).onmessage({ data: JSON.stringify({ app: "furigana-lyrics", v: 1, ...message }) });
   const rubyOf = (line) => line?.segments.filter((x) => x.ruby).map((x) => `${x.text}[${x.ruby}]`).join(" ");
   wd.player.progress = 1500;
   await until(() => rubyOf(last()?.lines.current) && last().lines.current.translation, 90000);
@@ -463,9 +466,33 @@ const SPOTIFY_134 = (lines, sidebar = "") => `
   check(m.lines.current.text === "光よ踊れ踊れ虹の華" && rubyOf(m.lines.current) === "光[ひかり] 踊[おど] 踊[おど] 虹[にじ] 華[はな]", "current line with readings, without the lyrics view open");
   check(m.lines.current.translation === "Light, dance, dance, rainbow flower" && m.lines.prev === null && m.lines.next.text === "いつまでも", "translation, and the next line");
   check(wd.lyricsCalls.length === 1 && wd.googleCalls.filter((c) => c.sl === "auto").length === 1 && wd.googleCalls[0].q.split("\n").length === 3, "timing fetched once; the whole song translated in one request");
+  const song = songs().at(-1);
+  check(song.id === m.song && song.track.title === "虹の歌" && song.lines.length === 5 && song.lines[0] === null && song.lines[3] === null, "the whole song is sent too, breaks as null; the line message names it");
+  check(rubyOf(song.lines[1]) === rubyOf(m.lines.current) && song.lines[1].translation === m.lines.current.translation && song.lines[4].text === "君の名前を呼んでいた" && m.index === 1, "song lines with readings and translations; the line message gives the index");
+  check(!m.lines.current.units && wd.googleCalls.every((c) => c.sl !== "ja"), "no word breakdown, and no meanings asked for, until the widget's popup wants them");
   const count = wd.sent().length;
   await tick(1000);
   check(wd.sent().length === count, "nothing re-sent while the line stays the same");
+  wd.player.progress = 4500;
+  await until(() => last().index === 2, 2000);
+  check(last().lines.current.text === "いつまでも" && wd.sent().length === count + 1, "the next line: one line message, the song isn't sent again");
+  tellExtension({ type: "view", breakdown: true });
+  wd.player.progress = 1500;
+  await until(() => last().lines.current?.units?.length && last().lines.current.units.every((u) => u.meaning !== "…"), 5000);
+  const cards = last().lines.current.units;
+  console.log("     units:", JSON.stringify(cards.map((u) => [u.segments.map((x) => x.text).join(""), u.meaning, u.grammar])));
+  check(cards.map((u) => u.segments.map((x) => x.text).join("")).join("|") === "光|よ|踊れ|踊れ|虹|の|華" && cards[0].meaning === "light" && cards[0].segments[0].ruby === "ひかり" && cards[1].grammar === true && cards[0].grammar === false, "popup open: the line comes with its word breakdown");
+  check(wd.googleCalls.filter((c) => c.sl === "ja").length === 1 && wd.googleCalls.find((c) => c.sl === "ja").q.split("\n").includes("呼ぶ"), "word meanings: one request for the whole song");
+  tellExtension({ type: "view", breakdown: false });
+  await until(() => !last().lines.current.units, 2000);
+  check(!last().lines.current.units, "popup closed: no breakdown");
+  tellExtension({ type: "seek", song: song.id, line: 4 });
+  tellExtension({ type: "seek", song: "spotify:track:other#1", line: 4 });
+  tellExtension({ type: "seek", song: song.id, line: 9 });
+  tellExtension({ type: "seek", song: song.id, line: "4" });
+  tellExtension({ type: "seek", song: song.id, line: 1.5 });
+  wd.sockets.at(-1).onmessage({ data: JSON.stringify({ app: "other", v: 1, type: "seek", song: song.id, line: 2 }) });
+  check(wd.player.seeks.join() === "8010", "a click on a line jumps there; other songs, lines past the end and odd values are ignored");
   wd.player.progress = 6500;
   await until(() => last().lines.current === null, 2000);
   check(last().lines.current === null && last().lines.prev.text === "いつまでも" && last().lines.next.text === "君の名前を呼んでいた", "instrumental break: no current line, previous and next lyrics kept");
@@ -492,14 +519,15 @@ const SPOTIFY_134 = (lines, sidebar = "") => `
   check(wd.sockets.at(-1).readyState === 3 && wd.sockets.length === sockets0 && JSON.parse(wd.store["furigana-lyrics:settings"]).widget === false, "turning the widget off closes the connection, no retries");
   wd.click("KDE panel widget");
   await until(() => wd.sockets.length === sockets0 + 1 && wd.sockets.at(-1).sent.length, 2000);
-  check(wd.sockets.at(-1).sent[0]?.lines.current?.text === "君の名前を呼んでいた", "turning it back on reconnects and sends the current line straight away");
+  const reopened = wd.sockets.at(-1).sent;
+  check(reopened[0]?.type === "song" && reopened[0].lines.length === 5 && reopened[1]?.lines.current?.text === "君の名前を呼んでいた", "turning it back on reconnects and sends the song and the current line straight away");
   const before = wd.sockets.at(-1).sent.length;
   wd.sockets.at(-1).onmessage({ data: '{"app":"furigana-lyrics","v":1,"type":"resend"}' });
   wd.sockets.at(-1).onmessage({ data: "not json" });
-  check(wd.sockets.at(-1).sent.length === before + 1, "widget asks for a resend: the current line is sent again; junk ignored");
+  check(wd.sockets.at(-1).sent.length === before + 2, "widget asks for a resend: the song and the current line are sent again; junk ignored");
   wd.sockets.at(-1).widgetQuit();
   await tick(2600);
-  check(wd.sockets.length === sockets0 + 2 && wd.sockets.at(-1).sent.length === 1, "widget restarted: reconnects after 2 s and resends");
+  check(wd.sockets.length === sockets0 + 2 && wd.sockets.at(-1).sent.length === 2, "widget restarted: reconnects after 2 s and resends");
 
   // Next track, not Japanese: timing fetched for it, plain lines, no dictionary needed.
   wd.player.lyrics = synced([0, "Hello from the other side"], [3000, "I must have called"]);

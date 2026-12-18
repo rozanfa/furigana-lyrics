@@ -8,9 +8,12 @@ KCM.SimpleKCM {
     id: page
 
     property alias cfg_showFurigana: furigana.checked
+    property alias cfg_panelFuriganaStyle: panelFuriganaStyle.currentIndex
     property alias cfg_translationPosition: translation.currentIndex
     property alias cfg_panelWidth: panelWidth.value
     property alias cfg_fitToText: fitToText.checked
+    property alias cfg_showTitle: showTitle.checked
+    property alias cfg_wordBreakdown: wordBreakdown.checked
     property alias cfg_customFont: customFont.checked
     property string cfg_fontFamily // empty: the panel font's family
     property int cfg_fontSize // points; 0: the panel font's size
@@ -22,7 +25,14 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: furigana
             Kirigami.FormData.label: i18n("Readings:")
-            text: i18n("Show furigana over kanji")
+            text: i18n("Show furigana")
+        }
+        QQC2.ComboBox {
+            id: panelFuriganaStyle
+            Kirigami.FormData.label: i18n("Furigana in the panel:")
+            enabled: furigana.checked
+            implicitContentWidthPolicy: QQC2.ComboBox.WidestText
+            model: [i18n("Above the kanji"), i18n("In parentheses: 漢字(かんじ)")]
         }
         QQC2.ComboBox {
             id: translation
@@ -41,6 +51,21 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: fitToText
             text: i18n("Shrink to each line's length")
+        }
+        QQC2.CheckBox {
+            id: showTitle
+            text: i18n("Show the song's title when it has no synced lyrics")
+        }
+        QQC2.CheckBox {
+            id: wordBreakdown
+            Kirigami.FormData.label: i18n("Popup:")
+            text: i18n("Word breakdown under the line being sung")
+        }
+        QQC2.Label {
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
+            wrapMode: Text.Wrap
+            opacity: 0.7
+            text: i18n("Needs learning mode on in Spotify. A song's word meanings come in one request, made the first time you open the popup during it.")
         }
         QQC2.Label {
             Layout.fillWidth: true

@@ -31,6 +31,8 @@ kuromoji.builder({ dicPath: DICT_PATH }).build((err, tk) => {
   check(cmd("光よ踊れ踊れ虹の華", "踊れ") === "verb · 踊る · imperative" && by("光よ踊れ踊れ虹の華")["踊れ"].meaningKey === "踊る", `踊れ read as the command "dance!" (${cmd("光よ踊れ踊れ虹の華", "踊れ")})`);
   check(cmd("前を向け", "向け") === "verb · 向く · imperative" && cmd("泣け 笑え", "泣け") === "verb · 泣く · imperative" && cmd("走れ、もっと遠くへ", "走れ") === "verb · 走る · imperative", "向け, 泣け, 走れ are commands too");
   check(cmd("もう踊れない", "踊れない") === "verb · 踊れる · not" && cmd("夢を見せて", "見せて") === "verb · 見せる · te", "with an ending after it, the stem stays as it is (踊れない = can't dance)");
+  const passive = by("部屋に閉じ込められた")["閉じ込められた"]?.details, causative = by("弟を行かせる")["行かせる"]?.details;
+  check(passive === "verb · 閉じ込める · passive / can + past" && causative === "verb · 行く · make / let", `passive and causative are endings, not words of their own (${passive}; ${causative})`);
   check(by("晴れの日に")["晴れ"]?.details !== "verb · 晴る · imperative" && by("食べ物")["食べ物"] !== undefined, "lookalikes untouched (晴れ, 食べ物)");
   const g = parseGoogle([[["Light, dance", "光よ踊れ", null], ["\nforever", "\nいつまでも", null]], null, "ja"]);
   check(g.text === "Light, dance\nforever" && g.lang === "ja", "Google response parsed");

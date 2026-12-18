@@ -2,7 +2,7 @@
 
 A [Spicetify](https://spicetify.app) extension that adds furigana (readings over kanji), translations and a word-by-word learning mode to Spotify's own lyrics view. It comes with an optional KDE Plasma 6 panel widget that shows the line being sung.
 
-![The panel widget at several panel sizes, and its popup](docs/panel-preview.png)
+![Spotify's lyrics view with furigana over the kanji, an English translation under each line, and learning mode's word-by-word breakdown under the line being sung](docs/screenshot.png)
 
 <sub>Shown: “Crystal World feat. somunia & をとは” by Neko Hacker.</sub>
 
@@ -29,6 +29,8 @@ Settings are in Spotify's profile menu, under **Furigana & translation**: furiga
 To use OpenAI, choose **OpenAI API key…** in that menu and paste your key there. It's stored only in Spotify's local storage on this computer.
 
 ## Install the KDE panel widget
+
+![The panel widget at several panel sizes, and its popup](docs/panel-preview.png)
 
 Needs KDE Plasma 6 and the extension above, running in Spotify.
 
